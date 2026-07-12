@@ -20,7 +20,7 @@ try:
 except Exception:
     pass
 
-# ส่วนหัวข้อหลัก: ปรับปรุงให้กระชับ คลีน และดูน่าเชื่อถือระดับมืออาชีพ
+# ส่วนหัวข้อหลัก: กระชับ คลีน และดูน่าเชื่อถือระดับมืออาชีพ
 str_layout.title("🏛️ Legal Analytics & Strategy Center")
 str_layout.subheader("ระบบวิเคราะห์กลยุทธ์คดีความและคลังสมองกฎหมาย")
 str_layout.caption("สมาคมพลังสื่อ มิตรสัมพันธ์ | โปรโตคอลการวิเคราะห์ฐานข้อมูลคำพิพากษาและหลักฐานความเร็วสูง")
@@ -44,13 +44,13 @@ else:
     deka_context = "ไม่มีข้อมูลในคลัง"
 
 # =============================================================================
-# 🎨 4. ปรับเปลี่ยน Layout หน้าบ้าน: แบ่งหน้าจอเป็น 2 ฝั่งเพื่อความสวยงาม ไม่เฉิ่ม
+# 🎨 4. ปรับเปลี่ยน Layout หน้าบ้าน: แบ่งหน้าจอเป็น 2 ฝั่ง (ซ้าย-ขวา)
 # =============================================================================
 col1, col2 = str_layout.columns([4, 3])
 
 # --- ฝั่งซ้าย (col1): ส่วนการป้อนข้อมูลพฤติการณ์คดี ---
 with col1:
-    st.write("### ✒️ พฤติการณ์คดีและคำถาม")
+    str_layout.write("### ✒️ พฤติการณ์คดีและคำถาม")
     user_input = str_layout.text_area(
         "ป้อนรายละเอียดข้อเท็จจริง หรือระบุประเด็นที่ต้องการให้วิเคราะห์:",
         height=280,
@@ -59,7 +59,7 @@ with col1:
 
 # --- ฝั่งขวา (col2): ส่วนควบคุมและอัปโหลดหลักฐาน ---
 with col2:
-    st.write("### ⚙️ ตัวเลือกการตั้งค่าและไฟล์หลักฐาน")
+    str_layout.write("### ⚙️ ตัวเลือกการตั้งค่าและไฟล์หลักฐาน")
     
     # 1. กล่องเลือกสถานะผู้ใช้งาน
     user_role = str_layout.selectbox(
@@ -78,7 +78,7 @@ with col2:
     file_context = ""
     image_data = None
 
-    # จัดการแสดงผลไฟล์อัปโหลดให้เป็นระเบียบเรียบร้อยภายในกล่องฝั่งขวา
+    # จัดการแสดงผลไฟล์อัปโหลดให้เรียบร้อยภายในกล่องฝั่งขวา
     if uploaded_file is not None:
         if uploaded_file.type in ["image/jpeg", "image/png"]:
             image_data = Image.open(uploaded_file)
@@ -87,8 +87,8 @@ with col2:
             file_context = uploaded_file.read().decode("utf-8")
             str_layout.success("📄 อ่านข้อมูลจากไฟล์ข้อความสำเร็จแล้ว")
 
-    # 3. ปุ่มกดสั่งสตาร์ทเครื่องยนต์ AI (ขยายเต็มความกว้างกล่องขวา)
-    st.write("")
+    # 3. ปุ่มกดสั่งสตาร์ทเครื่องยนต์ AI
+    str_layout.write("")
     click_analyze = str_layout.button("🚀 เริ่มการประมวลผลวิเคราะห์กลยุทธ์", type="primary", use_container_width=True)
 
 str_layout.markdown("---")
@@ -100,7 +100,7 @@ if click_analyze:
     if user_input.strip() != "" or uploaded_file is not None:
         with str_layout.spinner("ระบบกำลังสแกนคลังกฎหมายและตรวจสอบไฟล์หลักฐานชิ้นสำคัญ..."):
             try:
-                # ตั้งค่าควบคุมทิศทางสมองกล (System Instruction) ตามบทบาทที่เลือก
+                # ตั้งค่าควบคุมทิศทางสมองกลตามบทบาทที่เลือก
                 if "ชาวบ้าน" in user_role:
                     role_instruction = "คุณคือที่พึ่งกฎหมายของชาวบ้าน จงอธิบายด้วยภาษาชาวบ้านที่ง่ายที่สุด อบอุ่น สรุปสิทธิ์และสิ่งเสี่ยงที่เขาต้องรู้เหมือนญาติมิตรเตือนกัน ไม่ใช้ศัพท์กฎหมายยากๆ"
                 elif "นักข่าว" in user_role:
@@ -133,16 +133,16 @@ if click_analyze:
                 จงตอบแยกประเด็นให้ชัดเจน: องค์ประกอบความผิด, จุดตายของคดี, อายุความ และคำแนะนำกลยุทธ์ทางกฎหมาย
                 """
 
-                # ยิงคำสั่งประมวลผลแบบรวมทั้งรูปและข้อความเข้าด้วยกัน
+                # ยิงคำสั่งประมวลผล
                 if image_data is not None:
                     response = model.generate_content([final_prompt, image_data])
                 else:
                     response = model.generate_content(final_prompt)
 
-                # แสดงกระดานลัพธ์ผลวิเคราะห์ที่สวยสะอาดตาด้านล่าง
-                st.success(f"✨ วิเคราะห์เสร็จสิ้นแล้วสำหรับ: {user_role.split(' ')[1]}")
-                st.markdown("### 📋 ผลลัพธ์การวิเคราะห์เชิงลึกและคำแนะนำกลยุทธ์")
-                st.markdown(response.text)
+                # แสดงกระดานลัพธ์ผลวิเคราะห์ด้านล่าง
+                str_layout.success(f"✨ วิเคราะห์เสร็จสิ้นแล้วสำหรับ: {user_role.split(' ')[1]}")
+                str_layout.markdown("### 📋 ผลลัพธ์การวิเคราะห์เชิงลึกและคำแนะนำกลยุทธ์")
+                str_layout.markdown(response.text)
 
             except Exception as e:
                 str_layout.error(f"เกิดข้อผิดพลาดทางเทคนิคในระบบคำสั่ง AI: {e}")
