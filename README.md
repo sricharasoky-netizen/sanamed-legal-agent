@@ -11,7 +11,7 @@
 | `legal_dashboard.py` | **โครงการที่ 1** — ระบบบริหารจัดการเรื่องร้องเรียนภายในสมาคม (Streamlit) ใช้ `case_database.json` เก็บข้อมูล มี 3 บทบาท: แอดมิน / ผู้อำนวยการ / ทนายความ |
 | `app1.py` | **โครงการที่ 2** — Legal Analytics & Strategy Center เชื่อมต่อ Google Gemini 2.5 Flash วิเคราะห์คดีความ 3 ระดับ (ชาวบ้าน/นักข่าว/ทนายความ) |
 | `case_database.json` | ฐานข้อมูลจริงของโครงการที่ 1 (รันไทม์) |
-| `requirements.txt`, `repo_requirements.txt` | รายการไลบรารีที่ต้องติดตั้ง |
+| `requirements.txt` | รายการไลบรารีที่ต้องติดตั้ง (streamlit, google-generativeai) |
 | `.devcontainer/` | ค่าตั้งค่าสภาพแวดล้อมพัฒนา |
 
 > โครงการที่ 3 (แชทบอท Pro Lawyer Clerk บน LINE) อยู่คนละรีโป ใช้ `main.py` และ `instructions.py` รันบน Render
