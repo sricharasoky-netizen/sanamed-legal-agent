@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import streamlit as st
@@ -12,6 +13,7 @@ SYSTEM_PROMPT_2_IN_1 = """
 
 กติกาเหล็ก (บังคับใช้ทุกขั้นตอน):
 - ยึด "[ข้อเท็จจริงและกติกาที่ล็อกไว้]" เป็นหลักเท่านั้น ห้ามเดา ห้ามแต่งตัวบทกฎหมาย เลขคำพิพากษา หรือข้อมูลอ้างอิงที่ไม่มีในต้นฉบับเด็ดขาด
+- หากมีไฟล์เอกสารหรือรูปภาพแนบมา ให้ดึงข้อเท็จจริงจากไฟล์แนบมาใช้ประกอบการตรวจสอบด้วย
 - ปรับระดับภาษาใน adapted_answer_for_user ให้เหมาะกับกลุ่มผู้ใช้ที่ระบุมา:
   - ประชาชน (citizen): ภาษาเข้าใจง่าย ชัดเจน แนะนำขั้นตอนปฏิบัติที่ทำได้จริง
   - นักข่าว (journalist): เน้นความแม่นยำของข้อเท็จจริง จุดที่ยืนยันแหล่งที่มาไม่ได้ และความเสี่ยงด้านการตีความ/หมิ่นประมาท
@@ -20,7 +22,7 @@ SYSTEM_PROMPT_2_IN_1 = """
 ให้ประมวลผลเรียงตามลำดับ 2 ระบบดังนี้:
 
 === ระบบที่ 1: ระบบตรวจสอบความน่าเชื่อถือและแยกแยะข้อเท็จจริง (AI Reliability Checkpoint) ===
-ตรวจสอบข้อความที่ได้รับอย่างเคร่งครัด และแยกผลลัพธ์ออกเป็น 3 หมวดชัดเจน ห้ามปะปนกัน:
+ตรวจสอบข้อความและเอกสารแนบที่ได้รับอย่างเคร่งครัด และแยกผลลัพธ์ออกเป็น 3 หมวดชัดเจน ห้ามปะปนกัน:
 - หมวด 1 (category_1_inconsistencies): จุดที่ไม่สอดคล้องกับข้อเท็จจริงที่ล็อกไว้ หรืออ้างอิงสิ่งที่ไม่สามารถยืนยันแหล่งที่มาได้
 - หมวด 2 (category_2_follow_up_questions): จุดที่ยังคลุมเครือ ไม่ชัดเจน และต้องถามเพิ่มเติมเพื่อปิดช่องว่างของข้อเท็จจริง
 - หมวด 3 (category_3_strategic_openings): ประเด็นที่ยังเปิดกว้างหรือโต้แย้งได้ ให้แยกไว้เป็นทางเลือกกลยุทธ์ ห้ามเหมารวมเป็นข้อเท็จจริงที่ยืนยันแล้ว
@@ -139,6 +141,50 @@ ROLE_MAP = {
     "💼 ทนายความ": "lawyer",
 }
 
+SUPPORTED_EXTENSIONS = ["txt", "md", "csv", "json", "pdf", "docx", "jpg", "jpeg", "png"]
+
+
+def extract_uploaded_inputs(uploaded_files) -> tuple[str, list[types.Part]]:
+    """แยกข้อความจากไฟล์ข้อความ/Word และแปลง PDF/รูปภาพเป็น Part สำหรับ Gemini."""
+    text_sections: list[str] = []
+    media_parts: list[types.Part] = []
+
+    if not uploaded_files:
+        return "", media_parts
+
+    for file in uploaded_files:
+        ext = os.path.splitext(file.name)[1].lower()
+        raw_bytes = file.getvalue()
+
+        if ext in {".txt", ".md", ".csv", ".json"}:
+            decoded = raw_bytes.decode("utf-8", errors="replace")
+            text_sections.append(f"--- ไฟล์แนบ: {file.name} ---\n{decoded}")
+
+        elif ext == ".docx":
+            try:
+                import docx  # python-docx
+
+                doc = docx.Document(io.BytesIO(raw_bytes))
+                paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
+                text_sections.append(
+                    f"--- ไฟล์แนบ Word: {file.name} ---\n" + "\n".join(paragraphs)
+                )
+            except ImportError:
+                st.warning(
+                    f"ไม่สามารถอ่านไฟล์ {file.name} ได้ กรุณาเพิ่ม 'python-docx' ใน requirements.txt"
+                )
+
+        elif ext == ".pdf":
+            media_parts.append(
+                types.Part.from_bytes(data=raw_bytes, mime_type="application/pdf")
+            )
+
+        elif ext in {".jpg", ".jpeg", ".png"}:
+            mime = "image/png" if ext == ".png" else "image/jpeg"
+            media_parts.append(types.Part.from_bytes(data=raw_bytes, mime_type=mime))
+
+    return "\n\n".join(text_sections), media_parts
+
 
 def run_2_in_1_analysis(
     client: genai.Client,
@@ -146,8 +192,11 @@ def run_2_in_1_analysis(
     locked_facts: str,
     case_input: str,
     follow_up_context: str,
+    uploaded_files=None,
 ) -> dict:
     user_group_code = ROLE_MAP[user_role_label]
+    extracted_file_text, media_parts = extract_uploaded_inputs(uploaded_files)
+
     prompt = f"""
 กลุ่มผู้ใช้งาน: {user_role_label} ({user_group_code})
 
@@ -155,15 +204,19 @@ def run_2_in_1_analysis(
 {locked_facts.strip() if locked_facts.strip() else "ไม่ได้ระบุเพิ่มเติม"}
 
 [ข้อความหรือคำตอบ AI ที่ต้องการให้ตรวจ]
-{case_input.strip()}
+{case_input.strip() if case_input.strip() else "ดูรายละเอียดจากไฟล์แนบ"}
+
+[เนื้อหาจากไฟล์เอกสารที่แนบมา]
+{extracted_file_text if extracted_file_text else "ไม่มีไฟล์ข้อความแนบ (หากมีไฟล์ PDF หรือรูปภาพ ให้ดูจากไฟล์แนบโดยตรง)"}
 
 [ข้อมูลที่ซักถามเพิ่มเติมจากผู้ใช้]
 {follow_up_context.strip() if follow_up_context.strip() else "ยังไม่มี"}
 """.strip()
 
+    contents = [prompt, *media_parts]
     response = client.models.generate_content(
         model="gemini-2.5-flash",
-        contents=prompt,
+        contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT_2_IN_1,
             response_mime_type="application/json",
@@ -224,13 +277,19 @@ with col2:
         placeholder="วางข้อเท็จจริงคดีความ หรือคำตอบ AI ที่ต้องการตรวจสอบและวิเคราะห์กลยุทธ์...",
     )
 
+uploaded_files = st.file_uploader(
+    "📎 แนบไฟล์เอกสารหรือหลักฐานเพิ่มเติม (รองรับ .pdf, .docx, .jpg, .png, .txt, .md, .csv, .json)",
+    type=SUPPORTED_EXTENSIONS,
+    accept_multiple_files=True,
+)
+
 if st.session_state.follow_up_context:
     with st.expander("ข้อมูลที่ตอบเพิ่มเติมไว้ในรอบซักถาม", expanded=False):
         st.text(st.session_state.follow_up_context)
 
 if st.button("🚀 เริ่มวิเคราะห์กลยุทธ์คดี (2-in-1)", type="primary", use_container_width=True):
-    if not case_input.strip():
-        st.warning("กรุณากรอกข้อเท็จจริงคดีความหรือข้อความที่ต้องการตรวจสอบก่อนครับ")
+    if not case_input.strip() and not uploaded_files:
+        st.warning("กรุณากรอกข้อเท็จจริงคดีความหรือแนบไฟล์เอกสารอย่างน้อย 1 รายการก่อนครับ")
     else:
         with st.spinner("กำลังประมวลผลระบบที่ 1 (ตรวจสอบตรรกะ) และระบบที่ 2 (วิเคราะห์กลยุทธ์)..."):
             try:
@@ -240,6 +299,7 @@ if st.button("🚀 เริ่มวิเคราะห์กลยุทธ�
                     locked_facts=locked_facts,
                     case_input=case_input,
                     follow_up_context=st.session_state.follow_up_context,
+                    uploaded_files=uploaded_files,
                 )
             except Exception as exc:
                 st.error(f"เกิดข้อผิดพลาดในการเชื่อมต่อ AI: {exc}")
@@ -271,6 +331,7 @@ if result:
                         locked_facts=locked_facts,
                         case_input=case_input,
                         follow_up_context=st.session_state.follow_up_context,
+                        uploaded_files=uploaded_files,
                     )
                 st.rerun()
 
